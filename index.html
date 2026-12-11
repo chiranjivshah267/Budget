@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="color-scheme" content="light dark">
+<title>Monthly budget planner</title>
+<meta name="claude:search" content="A monthly budget planner in rupees. Type in your salary, list expenses like rent, groceries, EMI and SIP, and see how much is left. Tag each expense as need, want or savings and compare against the 50/30/20 rule. Also known as a salary split or expense calculator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one centered column. Salary input on top, running summary with a split bar, editable expense rows, then a 50/30/20 check. */
+:root {
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --fg: #151a26;
+  --muted: #5d6679;
+  --line: #dde2ec;
+  --accent: #2f55d4;
+  --need: #2f6fed;
+  --want: #e08a2c;
+  --save: #1f9d78;
+  --track: #e6e9f1;
+  --bad: #c9342f;
+  --good: #1a7f5f;
+  --font-display: "Space Grotesk", "Avenir Next", system-ui, sans-serif;
+  --font-body: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10131b;
+    --surface: #181d29;
+    --fg: #eef1f8;
+    --muted: #9aa3b8;
+    --line: #2a3142;
+    --accent: #7d9bff;
+    --need: #6b9bff;
+    --want: #f0a54f;
+    --save: #4cc79f;
+    --track: #262d3d;
+    --bad: #ff7a73;
+    --good: #55d0a6;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10131b;
+  --surface: #181d29;
+  --fg: #eef1f8;
+  --muted: #9aa3b8;
+  --line: #2a3142;
+  --accent: #7d9bff;
+  --need: #6b9bff;
+  --want: #f0a54f;
+  --save: #4cc79f;
+  --track: #262d3d;
+  --bad: #ff7a73;
+  --good: #55d0a6;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-family: var(--font-display); font-size: 1.9rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-size: 1.1rem; margin: 0; }
+.sub { color: var(--muted); margin: 6px 0 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.money-input { display: flex; align-items: center; gap: 8px; margin-top: 8px; border-bottom: 2px solid var(--line); }
+.money-input:focus-within { border-color: var(--accent); }
+.money-input span { font-family: var(--font-display); font-size: 1.9rem; color: var(--muted); }
+.money-input input {
+  flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg);
+  font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; padding: 4px 0; outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.fig b { display: block; font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; background: var(--track); }
+.bar i { display: block; height: 100%; transition: width 0.25s ease; }
+.bar .n { background: var(--need); } .bar .w { background: var(--want); } .bar .s { background: var(--save); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); }
+.status { margin: 14px 0 0; font-weight: 600; }
+.status.ok { color: var(--good); } .status.over { color: var(--bad); }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.note { font-size: 0.85rem; color: var(--muted); margin: 0; }
+.rows { display: flex; flex-direction: column; gap: 10px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 120px 44px; gap: 8px; align-items: center; }
+.row input, .row select {
+  min-width: 0; width: 100%; height: 46px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--fg); font: inherit; padding: 0 12px;
+}
+.row input.amt { text-align: right; font-variant-numeric: tabular-nums; }
+.row input:focus-visible, .row select:focus-visible, button:focus-visible, .money-input input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row .x { height: 46px; width: 44px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font-size: 1.2rem; cursor: pointer; }
+.row .x:hover { color: var(--bad); border-color: var(--bad); }
+.row[data-type="need"] input.name { border-left: 4px solid var(--need); }
+.row[data-type="want"] input.name { border-left: 4px solid var(--want); }
+.row[data-type="save"] input.name { border-left: 4px solid var(--save); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+button.btn { height: 46px; padding: 0 18px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--fg); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] button.primary { color: #10131b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #10131b; } }
+.rule { display: grid; grid-template-columns: 90px minmax(0, 1fr) 110px; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.rule:first-of-type { border-top: 0; }
+.rule .meter { height: 8px; border-radius: 4px; background: var(--track); position: relative; overflow: hidden; }
+.rule .meter i { position: absolute; inset: 0 auto 0 0; background: var(--c); border-radius: 4px; }
+.rule .meter u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg); opacity: 0.55; }
+.rule .pct { text-align: right; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+.rule .pct small { display: block; color: var(--muted); }
+@media (max-width: 560px) {
+  h1 { font-size: 1.55rem; }
+  .row { grid-template-columns: minmax(0, 1fr) 1fr 44px; }
+  .row input.name { grid-column: 1 / -1; }
+  .row select { grid-column: 1; }
+  .row input.amt { grid-column: 2; }
+  .row .x { grid-column: 3; }
+  .rule { grid-template-columns: 70px minmax(0, 1fr) 96px; gap: 8px; }
+}
+</style>
+
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Monthly budget planner</h1>
+    <p class="sub">Salary just came in? Give every rupee a job before it leaves.</p>
+  </header>
+
+  <section class="card" aria-labelledby="sal-l">
+    <label class="label" id="sal-l" for="salary">Salary this month</label>
+    <div class="money-input"><span>₹</span><input id="salary" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+  </section>
+
+  <section class="card" aria-live="polite">
+    <div class="figures">
+      <div class="fig"><span class="label">Planned</span><b id="planned">₹0</b></div>
+      <div class="fig"><span class="label" id="left-l">Left to assign</span><b id="left">₹0</b></div>
+    </div>
+    <div class="bar" id="bar"><i class="n"></i><i class="w"></i><i class="s"></i></div>
+    <div class="legend">
+      <span style="--c: var(--need)">Needs <b id="t-need"></b></span>
+      <span style="--c: var(--want)">Wants <b id="t-want"></b></span>
+      <span style="--c: var(--save)">Savings <b id="t-save"></b></span>
+    </div>
+    <p class="status" id="status"></p>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Where the money goes</h2>
+      <p class="note" id="sample-note"></p>
+    </div>
+    <div class="rows" id="rows"></div>
+    <div class="actions">
+      <button class="btn primary" id="add" type="button">+ Add expense</button>
+      <button class="btn" id="clear" type="button">Clear all</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>50 / 30 / 20 check</h2>
+      <p class="note">A common guide: 50% needs, 30% wants, 20% savings. The line marks the target.</p>
+    </div>
+    <div id="rules"></div>
+  </section>
+
+  <p class="note" id="save-note">Saved on this device, in this browser.</p>
+</main>
+
+<script>
+(function () {
+  var KEY = "budget-planner-v1";
+  var TYPES = { need: "Need", want: "Want", save: "Savings" };
+  var TARGET = { need: 50, want: 30, save: 20 };
+  var nf = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+  function fmt(n) { return "₹" + nf.format(Math.round(n)); }
+  function uid() { return "i" + Math.random().toString(36).slice(2, 9); }
+
+  function sample() {
+    return {
+      sample: true,
+      salary: 50000,
+      items: [
+        { id: uid(), name: "Rent", amount: 14000, type: "need" },
+        { id: uid(), name: "Groceries", amount: 7000, type: "need" },
+        { id: uid(), name: "Electricity and water", amount: 1800, type: "need" },
+        { id: uid(), name: "Mobile and internet", amount: 900, type: "need" },
+        { id: uid(), name: "Transport", amount: 2500, type: "need" },
+        { id: uid(), name: "Eating out", amount: 3500, type: "want" },
+        { id: uid(), name: "Shopping", amount: 3000, type: "want" },
+        { id: uid(), name: "OTT and subscriptions", amount: 800, type: "want" },
+        { id: uid(), name: "SIP", amount: 8000, type: "save" },
+        { id: uid(), name: "Emergency fund", amount: 3000, type: "save" }
+      ]
+    };
+  }
+
+  var state;
+  try { state = JSON.parse(localStorage.getItem(KEY)); } catch (e) { state = null; }
+  if (!state || !Array.isArray(state.items)) state = sample();
+
+  var edited = false, remote = null, remoteReady = false, timer = null, writing = false, again = false;
+  function setNote(t) { var n = document.getElementById("save-note"); if (n) n.textContent = t; }
+  function save() {
+    edited = true;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    if (remote && remoteReady) { clearTimeout(timer); timer = setTimeout(pushRemote, 600); }
+  }
+  function pushRemote() {
+    if (writing) { again = true; return; }
+    writing = true;
+    remote.set({ salary: state.salary, items: state.items, sample: !!state.sample }).then(function () {
+      setNote("Saved to your Claude account and this device.");
+    }, function () {
+      setNote("Saved on this device only. Could not reach your account.");
+    }).then(function () {
+      writing = false;
+      if (again) { again = false; pushRemote(); }
+    });
+  }
+  function num(v) { var n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) && n > 0 ? n : 0; }
+  function touched() { state.sample = false; save(); }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var salaryEl = $("salary"), rowsEl = $("rows");
+
+  function renderRows() {
+    rowsEl.innerHTML = "";
+    state.items.forEach(function (it) {
+      var row = document.createElement("div");
+      row.className = "row";
+      row.dataset.type = it.type;
+
+      var name = document.createElement("input");
+      name.className = "name"; name.type = "text"; name.value = it.name;
+      name.id = "n-" + it.id; name.placeholder = "Expense name";
+      name.setAttribute("aria-label", "Expense name");
+      name.addEventListener("input", function () { it.name = name.value; touched(); });
+
+      var sel = document.createElement("select");
+      sel.id = "t-" + it.id; sel.setAttribute("aria-label", "Type");
+      Object.keys(TYPES).forEach(function (k) {
+        var o = document.createElement("option");
+        o.value = k; o.textContent = TYPES[k]; if (k === it.type) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", function () { it.type = sel.value; row.dataset.type = it.type; touched(); update(); });
+
+      var amt = document.createElement("input");
+      amt.className = "amt"; amt.id = "a-" + it.id; amt.setAttribute("inputmode", "decimal");
+      amt.placeholder = "₹0"; amt.setAttribute("aria-label", "Amount");
+      amt.value = it.amount ? String(it.amount) : "";
+      amt.addEventListener("input", function () { it.amount = num(amt.value); touched(); update(); });
+
+      var x = document.createElement("button");
+      x.className = "x"; x.type = "button"; x.textContent = "×";
+      x.setAttribute("aria-label", "Remove " + (it.name || "expense"));
+      x.addEventListener("click", function () {
+        state.items = state.items.filter(function (o) { return o.id !== it.id; });
+        touched(); renderRows(); update();
+      });
+
+      row.append(name, sel, amt, x);
+      rowsEl.appendChild(row);
+    });
+  }
+
+  function update() {
+    var salary = num(state.salary);
+    var sums = { need: 0, want: 0, save: 0 };
+    state.items.forEach(function (it) { sums[it.type] += num(it.amount); });
+    var planned = sums.need + sums.want + sums.save;
+    var left = salary - planned;
+
+    $("planned").textContent = fmt(planned);
+    var leftEl = $("left");
+    leftEl.textContent = fmt(Math.abs(left));
+    $("left-l").textContent = left < 0 ? "Over budget by" : "Left to assign";
+    leftEl.style.color = left < 0 ? "var(--bad)" : "";
+    $("t-need").textContent = fmt(sums.need);
+    $("t-want").textContent = fmt(sums.want);
+    $("t-save").textContent = fmt(sums.save);
+
+    var base = Math.max(salary, planned, 1);
+    var segs = $("bar").children;
+    segs[0].style.width = (sums.need / base * 100) + "%";
+    segs[1].style.width = (sums.want / base * 100) + "%";
+    segs[2].style.width = (sums.save / base * 100) + "%";
+
+    var st = $("status");
+    if (!salary) { st.className = "status"; st.textContent = "Enter your salary to start."; }
+    else if (left < 0) { st.className = "status over"; st.textContent = "You have planned " + fmt(-left) + " more than your salary. Trim something."; }
+    else if (Math.round(left) === 0) { st.className = "status ok"; st.textContent = "Every rupee has a job."; }
+    else { st.className = "status ok"; st.textContent = fmt(left) + " is still unassigned. Add it to savings or an expense."; }
+
+    var rules = $("rules"); rules.innerHTML = "";
+    var colors = { need: "var(--need)", want: "var(--want)", save: "var(--save)" };
+    Object.keys(TYPES).forEach(function (k) {
+      var pct = salary ? sums[k] / salary * 100 : 0;
+      var d = document.createElement("div");
+      d.className = "rule"; d.style.setProperty("--c", colors[k]);
+      var lab = document.createElement("b"); lab.textContent = k === "save" ? "Savings" : TYPES[k] + "s";
+      var meter = document.createElement("div"); meter.className = "meter";
+      var fill = document.createElement("i"); fill.style.width = Math.min(pct, 100) + "%";
+      var tick = document.createElement("u"); tick.style.left = TARGET[k] + "%";
+      meter.append(fill, tick);
+      var p = document.createElement("div"); p.className = "pct";
+      p.textContent = Math.round(pct) + "%";
+      var small = document.createElement("small"); small.textContent = "target " + TARGET[k] + "%";
+      p.appendChild(small);
+      d.append(lab, meter, p);
+      rules.appendChild(d);
+    });
+
+    $("sample-note").textContent = state.sample ? "Sample figures. Replace them with yours." : "";
+  }
+
+  salaryEl.value = state.salary ? String(state.salary) : "";
+  salaryEl.addEventListener("input", function () { state.salary = num(salaryEl.value); touched(); update(); });
+
+  $("add").addEventListener("click", function () {
+    var it = { id: uid(), name: "", amount: 0, type: "need" };
+    state.items.push(it); touched(); renderRows(); update();
+    var el = document.getElementById("n-" + it.id); if (el) el.focus();
+  });
+
+  var clearBtn = $("clear"), clearTimer;
+  clearBtn.addEventListener("click", function () {
+    if (clearBtn.dataset.armed === "1") {
+      state = { sample: false, salary: 0, items: [] };
+      save(); salaryEl.value = ""; renderRows(); update();
+      clearBtn.dataset.armed = ""; clearBtn.textContent = "Clear all"; return;
+    }
+    clearBtn.dataset.armed = "1"; clearBtn.textContent = "Tap again to clear";
+    clearTimeout(clearTimer);
+    clearTimer = setTimeout(function () { clearBtn.dataset.armed = ""; clearBtn.textContent = "Clear all"; }, 3000);
+  });
+
+  renderRows(); update();
+
+  (async function connect() {
+    try {
+      if (!window.claude || !window.claude.use) return;
+      var db = await window.claude.use("db");
+      var user = await window.claude.use("user");
+      if (!db || !user) return;
+      var id = await user.id();
+      if (!id) return;
+      var ref = db.doc("data/users/" + id + "/budget");
+      var snap = await Promise.race([
+        ref.get(),
+        new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 10000); })
+      ]);
+      if (snap.exists && !edited) {
+        var d = snap.data();
+        if (d && Array.isArray(d.items)) {
+          state = {
+            sample: !!d.sample,
+            salary: num(d.salary),
+            items: d.items.map(function (o) {
+              return { id: String(o.id || uid()), name: String(o.name || ""), amount: num(o.amount), type: TYPES[o.type] ? o.type : "need" };
+            })
+          };
+          try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+          salaryEl.value = state.salary ? String(state.salary) : "";
+          renderRows(); update();
+        }
+      }
+      remote = ref; remoteReady = true;
+      setNote("Saved to your Claude account and this device.");
+      if (edited) pushRemote();
+    } catch (e) {}
+  })();
+})();
+</script>
+
+</body>
+</html>
